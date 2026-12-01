@@ -59,7 +59,19 @@ function requiresAdmin(path: string, method: string): boolean {
   return false;
 }
 
+// La dirección vieja de Vercel sigue viva por separado del dominio propio —
+// sin esto, Google ve dos páginas iguales y tarda mucho más en darle
+// prioridad a rumba-liguria.com en los resultados de búsqueda.
+const OLD_VERCEL_HOST = "rumba-liguria.vercel.app";
+const NEW_HOST = "https://www.rumba-liguria.com";
+
 export async function middleware(req: NextRequest) {
+  const host = req.headers.get("host");
+  if (host === OLD_VERCEL_HOST) {
+    const url = new URL(req.nextUrl.pathname + req.nextUrl.search, NEW_HOST);
+    return NextResponse.redirect(url, 308);
+  }
+
   const { pathname } = req.nextUrl;
   if (!requiresAdmin(pathname, req.method)) return NextResponse.next();
 
@@ -70,5 +82,5 @@ export async function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/api/:path*"],
+  matcher: ["/((?!_next/static|_next/image).*)"],
 };
