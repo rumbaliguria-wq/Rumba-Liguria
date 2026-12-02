@@ -2,12 +2,16 @@ import { NextResponse } from "next/server";
 import { getServiceClient, fetchAllRows } from "@/lib/supabase";
 import bcrypt from "bcryptjs";
 import { encodePhoneField, decodePhoneField, normalizePhone } from "@/lib/userPhone";
+import { isValidEmail } from "@/lib/email";
 
 export async function POST(req: Request) {
   try {
     const { email, password, phone, first_name, last_name, user_type } = await req.json();
     if (!email || !password) {
       return NextResponse.json({ error: "Email e password obbligatorie" }, { status: 400 });
+    }
+    if (!isValidEmail(email)) {
+      return NextResponse.json({ error: "Inserisci un indirizzo email valido" }, { status: 400 });
     }
     if (!first_name?.trim() || !last_name?.trim()) {
       return NextResponse.json({ error: "Nome e cognome obbligatori" }, { status: 400 });
