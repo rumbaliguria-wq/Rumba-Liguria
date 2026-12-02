@@ -3,6 +3,20 @@ import nodemailer from "nodemailer";
 
 const FROM = process.env.EMAIL_FROM || "Rumba Liguria <no-reply@rumba-liguria.com>";
 
+// Resend rechaza la tanda ENTERA si un solo email no tiene formato válido —
+// hay cuentas viejas con datos mal cargados (sin arroba, nombres sueltos,
+// un punto de más al final del dominio, etc). Se usa para filtrar antes de
+// mandar un correo masivo, así una mala no le impide llegar al resto.
+const EMAIL_FORMAT_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+export function isValidEmail(raw: string | null | undefined): raw is string {
+  if (!raw) return false;
+  const e = raw.trim();
+  if (!EMAIL_FORMAT_RE.test(e)) return false;
+  if (e.includes("..") || e.startsWith(".") || e.endsWith(".")) return false;
+  if ((e.match(/@/g) || []).length !== 1) return false;
+  return true;
+}
+
 let resend: Resend | null = null;
 function getResend() {
   if (!process.env.RESEND_API_KEY) {

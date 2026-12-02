@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient, fetchAllRows } from "@/lib/supabase";
-import { sendEmail, eventAnnouncementHtml } from "@/lib/email";
+import { sendEmail, eventAnnouncementHtml, isValidEmail } from "@/lib/email";
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -35,14 +35,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       siteUrl,
     });
 
-    // Resend rechaza la tanda COMPLETA si un solo email no tiene formato
-    // válido — y hay cuentas viejas con datos mal cargados (sin "@", con
-    // espacios, nombres en vez de email). Se filtran antes de mandar para
-    // que una sola mala no le impida llegar al resto.
-    const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    const emails = users
-      .map((u) => u.email?.trim())
-      .filter((e): e is string => !!e && EMAIL_RE.test(e));
+    const emails = Array.from(new Set(users.map((u) => u.email?.trim().toLowerCase()).filter(isValidEmail)));
     const skipped = users.length - emails.length;
 
     // Send in batches of 50 (Resend limit per call)

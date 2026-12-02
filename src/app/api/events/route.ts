@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getServiceClient, fetchAllRows } from "@/lib/supabase";
-import { sendEmail, eventAnnouncementHtml } from "@/lib/email";
+import { sendEmail, eventAnnouncementHtml, isValidEmail } from "@/lib/email";
 import { encodeSaleConfig, decodeSaleConfig } from "@/lib/saleConfig";
 import { encodeTicketTypes, decodeTicketTypes, extractTicketTypeTag } from "@/lib/ticketTypes";
 import { getArchiveThresholdDate } from "@/lib/eventExpiry";
@@ -141,12 +141,7 @@ export async function POST(req: Request) {
           flyer_url: data.flyer_url,
           siteUrl,
         });
-        // Resend rechaza la tanda completa si un solo email no tiene formato
-        // válido — hay cuentas viejas con datos mal cargados.
-        const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-        const emails = users
-          .map((u) => u.email?.trim())
-          .filter((e): e is string => !!e && EMAIL_RE.test(e));
+        const emails = Array.from(new Set(users.map((u) => u.email?.trim().toLowerCase()).filter(isValidEmail)));
         for (let i = 0; i < emails.length; i += 50) {
           await sendEmail({
             to: emails.slice(i, i + 50),
