@@ -141,7 +141,12 @@ export async function POST(req: Request) {
           flyer_url: data.flyer_url,
           siteUrl,
         });
-        const emails = users.map((u) => u.email);
+        // Resend rechaza la tanda completa si un solo email no tiene formato
+        // válido — hay cuentas viejas con datos mal cargados.
+        const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+        const emails = users
+          .map((u) => u.email?.trim())
+          .filter((e): e is string => !!e && EMAIL_RE.test(e));
         for (let i = 0; i < emails.length; i += 50) {
           await sendEmail({
             to: emails.slice(i, i + 50),

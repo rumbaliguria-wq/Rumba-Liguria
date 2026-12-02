@@ -2009,7 +2009,7 @@ export default function AdminPage() {
       const res = await fetch(`/api/events/${eventId}/notify`, { method: "POST" });
       const data = await res.json();
       if (res.ok) {
-        toast.success(`Email inviata a ${data.sent} utenti!`);
+        toast.success(data.skipped > 0 ? `Email inviata a ${data.sent} utenti! (${data.skipped} con email non valida, saltati)` : `Email inviata a ${data.sent} utenti!`);
       } else {
         toast.error(data.error || "Errore invio email");
       }

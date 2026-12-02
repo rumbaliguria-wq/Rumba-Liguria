@@ -35,8 +35,17 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       siteUrl,
     });
 
+    // Resend rechaza la tanda COMPLETA si un solo email no tiene formato
+    // válido — y hay cuentas viejas con datos mal cargados (sin "@", con
+    // espacios, nombres en vez de email). Se filtran antes de mandar para
+    // que una sola mala no le impida llegar al resto.
+    const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    const emails = users
+      .map((u) => u.email?.trim())
+      .filter((e): e is string => !!e && EMAIL_RE.test(e));
+    const skipped = users.length - emails.length;
+
     // Send in batches of 50 (Resend limit per call)
-    const emails = users.map((u) => u.email);
     let sent = 0;
     for (let i = 0; i < emails.length; i += 50) {
       const batch = emails.slice(i, i + 50);
@@ -44,7 +53,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       sent += batch.length;
     }
 
-    return NextResponse.json({ sent });
+    return NextResponse.json({ sent, skipped });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Server error";
     return NextResponse.json({ error: message }, { status: 500 });
