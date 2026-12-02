@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient, fetchAllRows } from "@/lib/supabase";
-import { sendEmail, eventAnnouncementHtml, isValidEmail } from "@/lib/email";
+import { sendBulkEmail, eventAnnouncementHtml, isValidEmail } from "@/lib/email";
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -42,7 +42,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     let sent = 0;
     for (let i = 0; i < emails.length; i += 50) {
       const batch = emails.slice(i, i + 50);
-      await sendEmail({ to: batch, subject: `🎉 Nuovo Evento: ${event.title}`, html });
+      await sendBulkEmail({ recipients: batch, subject: `🎉 Nuovo Evento: ${event.title}`, html });
       sent += batch.length;
     }
 

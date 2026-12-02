@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getServiceClient, fetchAllRows } from "@/lib/supabase";
-import { sendEmail, eventAnnouncementHtml, isValidEmail } from "@/lib/email";
+import { sendBulkEmail, eventAnnouncementHtml, isValidEmail } from "@/lib/email";
 import { encodeSaleConfig, decodeSaleConfig } from "@/lib/saleConfig";
 import { encodeTicketTypes, decodeTicketTypes, extractTicketTypeTag } from "@/lib/ticketTypes";
 import { getArchiveThresholdDate } from "@/lib/eventExpiry";
@@ -143,8 +143,8 @@ export async function POST(req: Request) {
         });
         const emails = Array.from(new Set(users.map((u) => u.email?.trim().toLowerCase()).filter(isValidEmail)));
         for (let i = 0; i < emails.length; i += 50) {
-          await sendEmail({
-            to: emails.slice(i, i + 50),
+          await sendBulkEmail({
+            recipients: emails.slice(i, i + 50),
             subject: `🎉 Nuovo Evento: ${data.title}`,
             html,
           });

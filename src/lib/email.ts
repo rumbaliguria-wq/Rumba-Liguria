@@ -44,10 +44,33 @@ export async function sendEmail({
   const client = getResend();
   const first = await client.emails.send(mail);
   if (!first.error) return first;
+  await new Promise((r) => setTimeout(r, 2000));
+  const retry = await client.emails.send(mail);
+  if (retry.error) throw new Error(retry.error.message);
+  return retry;
+}
+
+// Para avisos masivos (nuevo evento a todos los registrados): se manda un
+// correo individual a cada uno (hasta 100 por llamada) en vez de uno solo
+// con todos juntos en "Para" o en copia oculta — así nadie ve el email de
+// los demás, y además entrega mejor que el truco de CCO.
+export async function sendBulkEmail({
+  recipients,
+  subject,
+  html,
+}: {
+  recipients: string[];
+  subject: string;
+  html: string;
+}) {
+  const batch = recipients.map((to) => ({ from: FROM, to, subject, html }));
+  const client = getResend();
+  const first = await client.batch.send(batch);
+  if (!first.error) return first;
   // Un corte pasajero no debe perder el correo — un reintento después de
   // una pausa corta antes de darse por vencido.
   await new Promise((r) => setTimeout(r, 2000));
-  const retry = await client.emails.send(mail);
+  const retry = await client.batch.send(batch);
   if (retry.error) throw new Error(retry.error.message);
   return retry;
 }
