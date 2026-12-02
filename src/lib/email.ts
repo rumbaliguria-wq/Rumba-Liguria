@@ -54,6 +54,11 @@ export async function sendEmail({
 // correo individual a cada uno (hasta 100 por llamada) en vez de uno solo
 // con todos juntos en "Para" o en copia oculta — así nadie ve el email de
 // los demás, y además entrega mejor que el truco de CCO.
+//
+// Nunca se rinde con todo el grupo por culpa de uno solo: si Resend rechaza
+// el lote completo (un email raro que pasó el filtro, un corte puntual...),
+// se manda uno por uno dentro de ese grupo para salvar a los demás, y solo
+// se cuenta como "falló" al que realmente no se pudo mandar.
 export async function sendBulkEmail({
   recipients,
   subject,
@@ -62,17 +67,24 @@ export async function sendBulkEmail({
   recipients: string[];
   subject: string;
   html: string;
-}) {
-  const batch = recipients.map((to) => ({ from: FROM, to, subject, html }));
+}): Promise<{ sent: number; failed: string[] }> {
   const client = getResend();
+  const batch = recipients.map((to) => ({ from: FROM, to, subject, html }));
   const first = await client.batch.send(batch);
-  if (!first.error) return first;
-  // Un corte pasajero no debe perder el correo — un reintento después de
-  // una pausa corta antes de darse por vencido.
-  await new Promise((r) => setTimeout(r, 2000));
-  const retry = await client.batch.send(batch);
-  if (retry.error) throw new Error(retry.error.message);
-  return retry;
+  if (!first.error) return { sent: recipients.length, failed: [] };
+
+  const failed: string[] = [];
+  let sent = 0;
+  for (const to of recipients) {
+    try {
+      const r = await client.emails.send({ from: FROM, to, subject, html });
+      if (r.error) throw new Error(r.error.message);
+      sent++;
+    } catch {
+      failed.push(to);
+    }
+  }
+  return { sent, failed };
 }
 
 export function sendPasswordResetEmail({ to, resetUrl }: { to: string; resetUrl: string }) {

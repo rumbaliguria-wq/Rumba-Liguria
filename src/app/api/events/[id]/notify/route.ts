@@ -40,13 +40,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     // Send in batches of 50 (Resend limit per call)
     let sent = 0;
+    const failed: string[] = [];
     for (let i = 0; i < emails.length; i += 50) {
       const batch = emails.slice(i, i + 50);
-      await sendBulkEmail({ recipients: batch, subject: `🎉 Nuovo Evento: ${event.title}`, html });
-      sent += batch.length;
+      const result = await sendBulkEmail({ recipients: batch, subject: `🎉 Nuovo Evento: ${event.title}`, html });
+      sent += result.sent;
+      failed.push(...result.failed);
     }
 
-    return NextResponse.json({ sent, skipped });
+    return NextResponse.json({ sent, skipped: skipped + failed.length, failed });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Server error";
     return NextResponse.json({ error: message }, { status: 500 });
