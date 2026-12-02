@@ -1,29 +1,15 @@
+import { Resend } from "resend";
 import nodemailer from "nodemailer";
 
-const GMAIL_USER = process.env.GMAIL_USER;
-const GMAIL_APP_PASSWORD = process.env.GMAIL_APP_PASSWORD;
-const FROM = process.env.EMAIL_FROM || (GMAIL_USER ? `Rumba Liguria <${GMAIL_USER}>` : undefined);
+const FROM = process.env.EMAIL_FROM || "Rumba Liguria <no-reply@rumba-liguria.com>";
 
-// Un único transporter con conexiones reutilizables (pool): así el segundo
-// correo no paga otra vez el handshake TLS + AUTH con Gmail. Los timeouts
-// evitan que una conexión colgada bloquee la petición indefinidamente.
-let transporter: ReturnType<typeof nodemailer.createTransport> | null = null;
-function getTransporter() {
-  if (!GMAIL_USER || !GMAIL_APP_PASSWORD || !FROM) {
-    throw new Error("Gmail SMTP no está configurado. Define GMAIL_USER y GMAIL_APP_PASSWORD.");
+let resend: Resend | null = null;
+function getResend() {
+  if (!process.env.RESEND_API_KEY) {
+    throw new Error("Resend no está configurado. Define RESEND_API_KEY.");
   }
-  if (!transporter) {
-    transporter = nodemailer.createTransport({
-      service: "gmail",
-      pool: true,
-      maxConnections: 2,
-      auth: { user: GMAIL_USER, pass: GMAIL_APP_PASSWORD },
-      connectionTimeout: 10_000,
-      greetingTimeout: 10_000,
-      socketTimeout: 20_000,
-    });
-  }
-  return transporter;
+  if (!resend) resend = new Resend(process.env.RESEND_API_KEY);
+  return resend;
 }
 
 export async function sendEmail({
@@ -37,18 +23,19 @@ export async function sendEmail({
 }) {
   const mail = {
     from: FROM,
-    to: Array.isArray(to) ? to.join(", ") : to,
+    to: Array.isArray(to) ? to : [to],
     subject,
     html,
   };
-  try {
-    return await getTransporter().sendMail(mail);
-  } catch {
-    // Un corte pasajero de Gmail no debe perder el correo — un reintento
-    // después de una pausa corta antes de darse por vencido.
-    await new Promise((r) => setTimeout(r, 2000));
-    return await getTransporter().sendMail(mail);
-  }
+  const client = getResend();
+  const first = await client.emails.send(mail);
+  if (!first.error) return first;
+  // Un corte pasajero no debe perder el correo — un reintento después de
+  // una pausa corta antes de darse por vencido.
+  await new Promise((r) => setTimeout(r, 2000));
+  const retry = await client.emails.send(mail);
+  if (retry.error) throw new Error(retry.error.message);
+  return retry;
 }
 
 export function sendPasswordResetEmail({ to, resetUrl }: { to: string; resetUrl: string }) {
@@ -70,8 +57,44 @@ export function sendPasswordResetEmail({ to, resetUrl }: { to: string; resetUrl:
   });
 }
 
+// El código de acceso del panel se manda SIEMPRE por Gmail, no por Resend —
+// así el cupo de Resend (50.000/mes) queda libre para lo que recibe el
+// cliente (confirmaciones, tessera, avisos), y lo único que corre el riesgo
+// de toparse con el límite diario de Gmail (500/día) es este código, que en
+// la práctica nunca se acerca a esa cantidad.
+let gmailTransporter: ReturnType<typeof nodemailer.createTransport> | null = null;
+function getGmailTransporter() {
+  const user = process.env.GMAIL_USER;
+  const pass = process.env.GMAIL_APP_PASSWORD;
+  if (!user || !pass) {
+    throw new Error("Gmail SMTP no está configurado. Define GMAIL_USER y GMAIL_APP_PASSWORD.");
+  }
+  if (!gmailTransporter) {
+    gmailTransporter = nodemailer.createTransport({
+      service: "gmail",
+      pool: true,
+      maxConnections: 2,
+      auth: { user, pass },
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 20_000,
+    });
+  }
+  return gmailTransporter;
+}
+
+async function sendViaGmail({ to, subject, html }: { to: string; subject: string; html: string }) {
+  const mail = { from: `Rumba Liguria <${process.env.GMAIL_USER}>`, to, subject, html };
+  try {
+    return await getGmailTransporter().sendMail(mail);
+  } catch {
+    await new Promise((r) => setTimeout(r, 2000));
+    return await getGmailTransporter().sendMail(mail);
+  }
+}
+
 export function sendAdminCodeEmail({ to, code }: { to: string; code: string }) {
-  return sendEmail({
+  return sendViaGmail({
     to,
     subject: `Codice di accesso Rumba Liguria: ${code}`,
     html: `<!DOCTYPE html><html><body style="margin:0;padding:0;background:#05050b;font-family:Arial,sans-serif;color:#fff;">
