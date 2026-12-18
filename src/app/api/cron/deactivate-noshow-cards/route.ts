@@ -56,7 +56,7 @@ export async function GET(req: NextRequest) {
   const { data: candidates, error } = await fetchAllRows((from, to) =>
     supabase
       .from("reservations")
-      .select("id, card_id, events(event_date_iso)")
+      .select("id, card_id, event_id, events(title, event_date_iso)")
       .not("card_id", "is", null)
       .eq("status", "active")
       .is("noshow_checked_at", null)
@@ -69,7 +69,8 @@ export async function GET(req: NextRequest) {
 
   for (const r of candidates) {
     const ev = Array.isArray(r.events) ? r.events[0] : r.events;
-    const eventDateIso = (ev as { event_date_iso?: string } | null)?.event_date_iso;
+    const eventDateIso = (ev as { title?: string; event_date_iso?: string } | null)?.event_date_iso;
+    const eventTitle = (ev as { title?: string; event_date_iso?: string } | null)?.title;
     if (!eventDateIso || !isEventExpired(eventDateIso)) continue;
 
     checked++;
@@ -104,6 +105,13 @@ export async function GET(req: NextRequest) {
             .from("client_cards")
             .update({ active: false, inactive_reason: NOSHOW_REASON })
             .eq("id", card.id);
+          // Queda guardado para siempre, aunque después se reactive la
+          // tarjeta — así el admin lleva la cuenta de qué fiesta se faltó.
+          await supabase.from("card_block_history").insert({
+            card_id: card.id,
+            event_id: r.event_id,
+            event_title: eventTitle || null,
+          });
           blocked++;
 
           if (card.email) {

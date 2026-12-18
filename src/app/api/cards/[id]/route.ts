@@ -25,7 +25,13 @@ export async function GET(
     .eq("card_id", id)
     .order("scanned_at", { ascending: false });
 
-  return NextResponse.json({ ...card, scans: scans || [] });
+  const { data: blockHistory } = await supabase
+    .from("card_block_history")
+    .select("id, blocked_at, event_title")
+    .eq("card_id", id)
+    .order("blocked_at", { ascending: false });
+
+  return NextResponse.json({ ...card, scans: scans || [], blockHistory: blockHistory || [] });
 }
 
 export async function PUT(

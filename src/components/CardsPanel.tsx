@@ -83,6 +83,12 @@ interface ScanRecord {
   partners?: { name: string } | null;
 }
 
+interface BlockHistoryRecord {
+  id: string;
+  blocked_at: string;
+  event_title: string | null;
+}
+
 interface EventOption {
   id: string;
   title: string;
@@ -143,7 +149,7 @@ export default function CardsPanel() {
   const [photoUploading, setPhotoUploading] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  const [detailCard, setDetailCard] = useState<(Card & { scans: ScanRecord[] }) | null>(null);
+  const [detailCard, setDetailCard] = useState<(Card & { scans: ScanRecord[]; blockHistory?: BlockHistoryRecord[] }) | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [downloadLang, setDownloadLang] = useState<CardLanguage>(DEFAULT_CARD_LANGUAGE);
   const [downloadColor, setDownloadColor] = useState<string>(DEFAULT_CARD_COLOR);
@@ -1712,6 +1718,31 @@ export default function CardsPanel() {
               </div>
             ) : (
               <p className="text-center text-gray-500 text-sm py-2">Nessun ingresso registrato ancora</p>
+            )}
+
+            {/* Bloqueos: historial permanente de cuándo se desactivó por no
+                presentarse — no se borra aunque después se reactive la tessera,
+                así queda registro de cuántas veces pasó. */}
+            {detailCard.blockHistory && detailCard.blockHistory.length > 0 && (
+              <>
+                <div className="flex items-center justify-between p-3 rounded-xl bg-red-500/5 border border-red-500/15">
+                  <span className="text-sm text-gray-400 flex items-center gap-2">
+                    <Ban size={16} className="text-red-400" />
+                    Bloqueos
+                  </span>
+                  <span className="text-xl font-bold text-red-400">{detailCard.blockHistory.length}</span>
+                </div>
+                <div className="space-y-1.5 max-h-48 overflow-y-auto">
+                  {detailCard.blockHistory.map((b) => (
+                    <div key={b.id} className="flex items-center justify-between px-3 py-2 rounded-lg bg-white/5 text-xs">
+                      <span className="text-gray-300">
+                        {new Date(b.blocked_at).toLocaleString("it-IT", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}
+                      </span>
+                      <span className="text-red-400 truncate ml-2">{b.event_title || "—"}</span>
+                    </div>
+                  ))}
+                </div>
+              </>
             )}
 
             <div>
