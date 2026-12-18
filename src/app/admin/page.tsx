@@ -311,8 +311,9 @@ export default function AdminPage() {
     reserved_attended: { full_name: string; city: string | null; id_type: string | null }[];
     reserved_not_attended: { full_name: string; city: string | null; id_type: string | null }[];
     attended_without_reservation: { full_name: string; city: string | null; id_type: string | null }[];
+    blocked: { full_name: string; city: string | null; id_type: string | null }[];
   } | null>(null);
-  const [cardActivityOpen, setCardActivityOpen] = useState<"reserved_attended" | "reserved_not_attended" | "attended_without_reservation" | null>(null);
+  const [cardActivityOpen, setCardActivityOpen] = useState<"reserved_attended" | "reserved_not_attended" | "attended_without_reservation" | "blocked" | null>(null);
   const [statsDrilldown, setStatsDrilldown] = useState<{ label: string; list: Reservation[] } | null>(null);
   const [drilldownTypeFilter, setDrilldownTypeFilter] = useState<string>("all");
   const [placeSuggestions, setPlaceSuggestions] = useState<{ display_name: string; lat: string; lon: string }[]>([]);
@@ -6300,6 +6301,7 @@ export default function AdminPage() {
         reserved_attended: "Riservato e presente",
         reserved_not_attended: "Riservato ma assente",
         attended_without_reservation: "Presente senza riserva",
+        blocked: "Tessere bloccate per questo evento",
       };
       const cardActivityList = cardActivityOpen ? cardActivity?.[cardActivityOpen] ?? [] : [];
 
@@ -6554,7 +6556,7 @@ export default function AdminPage() {
                   </button>
                 )}
                 {(() => {
-                  const ca = cardActivity || { reserved_attended: [], reserved_not_attended: [], attended_without_reservation: [] };
+                  const ca = cardActivity || { reserved_attended: [], reserved_not_attended: [], attended_without_reservation: [], blocked: [] };
                   const CARD_ACTIVITY_META: Record<string, { label: string; color: string; bar: string }> = {
                     reserved_attended: { label: "Riservato e presente", color: "text-blue-400", bar: "bg-blue-500" },
                     reserved_not_attended: { label: "Riservato ma assente", color: "text-yellow-400", bar: "bg-yellow-500" },
@@ -6590,6 +6592,18 @@ export default function AdminPage() {
                     </div>
                   );
                 })()}
+                {cardActivity && cardActivity.blocked.length > 0 && (
+                  <button
+                    onClick={() => setCardActivityOpen("blocked")}
+                    className="w-full flex items-center justify-between p-3 rounded-xl bg-[#0a0a12] border border-red-500/20 hover:brightness-125 transition-all active:scale-95"
+                  >
+                    <span className="text-xs text-gray-400 flex items-center gap-1.5"><Ban size={13} className="text-red-400" /> Tessere bloccate per questo evento</span>
+                    <span className="flex items-center gap-1">
+                      <span className="text-sm font-bold text-red-400">{cardActivity.blocked.length}</span>
+                      <ChevronRight size={12} className="text-gray-600" />
+                    </span>
+                  </button>
+                )}
                 {groupEntriesCount > 0 && (
                   <div className="flex items-center justify-between p-3 rounded-xl bg-[#0a0a12] border border-white/8">
                     <span className="text-xs text-gray-400 flex items-center gap-1.5"><Users size={13} className="text-pink-400" /> Entrate con Codice Gruppo</span>

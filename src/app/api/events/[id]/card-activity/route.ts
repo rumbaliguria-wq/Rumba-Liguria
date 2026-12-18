@@ -56,5 +56,12 @@ export async function GET(
     attended_without_reservation.push(entry);
   }
 
-  return NextResponse.json({ reserved_attended, reserved_not_attended, attended_without_reservation });
+  const { data: blockedRows, error: blockedError } = await supabase
+    .from("card_block_history")
+    .select("client_cards(full_name, city, id_type)")
+    .eq("event_id", id);
+  if (blockedError) return NextResponse.json({ error: blockedError.message }, { status: 500 });
+  const blocked = (blockedRows || []).map((b) => toEntry(b.client_cards)).filter((e): e is NonNullable<typeof e> => !!e);
+
+  return NextResponse.json({ reserved_attended, reserved_not_attended, attended_without_reservation, blocked });
 }
