@@ -20,7 +20,17 @@ const NOSHOW_REASON =
 // procesa, sin importar el resultado — así nunca se vuelve a mirar, y si
 // el admin reactiva la tarjeta después, esta falta vieja no la vuelve a
 // bloquear sola.
+// Interruptor de emergencia: el 18/12/2026 esto bloqueó gente que sí había
+// venido (la noche se registró bajo dos eventos distintos y el escaneo no
+// coincidía con la reserva). Apagado hasta revisar bien la causa real —
+// no lo reactives sin arreglar antes el motivo de fondo.
+const DISABLED = true;
+
 export async function GET(req: NextRequest) {
+  if (DISABLED) {
+    return NextResponse.json({ error: "Desactivado temporalmente" }, { status: 503 });
+  }
+
   const authHeader = req.headers.get("authorization");
   if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
     return NextResponse.json({ error: "Non autorizzato" }, { status: 401 });
