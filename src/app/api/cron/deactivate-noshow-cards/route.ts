@@ -16,21 +16,36 @@ const NOSHOW_REASON =
 // persona es ERASMUS, le desactiva la tarjeta sola, con el mismo aviso y
 // correo que ya se manda cuando lo hace un admin a mano.
 //
+// El 18/12/2026 esto bloqueó gente que SÍ había venido: esa noche el
+// escáner quedó seleccionado en el evento de la noche anterior, así que
+// el escaneo real quedó guardado bajo otro event_id y no coincidía con la
+// reserva. Para que no se repita, antes de dar por faltada a una reserva
+// se revisa si esa tessera se escaneó en CUALQUIER evento dentro de la
+// ventana de un día antes/después — si aparece, se da por asistida de
+// verdad (y de paso se corrige el estado de la reserva), sin bloquear.
+//
 // Cada reserva se marca como "revisada" (noshow_checked_at) apenas se la
 // procesa, sin importar el resultado — así nunca se vuelve a mirar, y si
 // el admin reactiva la tarjeta después, esta falta vieja no la vuelve a
 // bloquear sola.
-// Interruptor de emergencia: el 18/12/2026 esto bloqueó gente que sí había
-// venido (la noche se registró bajo dos eventos distintos y el escaneo no
-// coincidía con la reserva). Apagado hasta revisar bien la causa real —
-// no lo reactives sin arreglar antes el motivo de fondo.
-const DISABLED = true;
+async function attendedNearby(
+  supabase: ReturnType<typeof getServiceClient>,
+  cardId: string,
+  eventDateIso: string
+): Promise<boolean> {
+  const [y, m, d] = eventDateIso.split("-").map(Number);
+  const dayBefore = new Date(Date.UTC(y, m - 1, d - 1)).toISOString();
+  const dayAfter = new Date(Date.UTC(y, m - 1, d + 2)).toISOString();
+  const { count } = await supabase
+    .from("card_scans")
+    .select("id", { count: "exact", head: true })
+    .eq("card_id", cardId)
+    .gte("scanned_at", dayBefore)
+    .lt("scanned_at", dayAfter);
+  return (count || 0) > 0;
+}
 
 export async function GET(req: NextRequest) {
-  if (DISABLED) {
-    return NextResponse.json({ error: "Desactivado temporalmente" }, { status: 503 });
-  }
-
   const authHeader = req.headers.get("authorization");
   if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
     return NextResponse.json({ error: "Non autorizzato" }, { status: 401 });
@@ -60,6 +75,16 @@ export async function GET(req: NextRequest) {
     checked++;
 
     try {
+      if (await attendedNearby(supabase, r.card_id, eventDateIso)) {
+        // Sí vino, solo que el escaneo quedó guardado bajo otro evento —
+        // se corrige el dato para que quede bien de ahora en más.
+        await supabase
+          .from("reservations")
+          .update({ status: "used", noshow_checked_at: new Date().toISOString() })
+          .eq("id", r.id);
+        continue;
+      }
+
       const { data: card } = await supabase
         .from("client_cards")
         .select("id, email, full_name, active, inactive_reason, language")
