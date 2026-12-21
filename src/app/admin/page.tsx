@@ -6719,9 +6719,31 @@ export default function AdminPage() {
                     <p className="text-sm font-semibold text-white truncate">{r.user_name.replace(/\s*\[(ref|tipo):[^\]]+\]/g, "").trim() || "—"}</p>
                     <p className="text-[11px] text-gray-500 truncate">{r.user_email} · {r.guest_count} {r.guest_count === 1 ? "persona" : "persone"}</p>
                   </div>
-                  <span className={`flex-shrink-0 text-[10px] font-medium px-2 py-0.5 rounded-full ${r.status === "used" ? "bg-green-500/15 text-green-400" : r.status === "cancelled" ? "bg-gray-500/10 text-gray-400" : "bg-blue-500/10 text-blue-400"}`}>
-                    {r.status === "used" ? "Entrato" : r.status === "cancelled" ? "Cancellata" : "Attiva"}
-                  </span>
+                  <div className="flex items-center gap-1.5 flex-shrink-0">
+                    <span className={`text-[10px] font-medium px-2 py-0.5 rounded-full ${r.status === "used" ? "bg-green-500/15 text-green-400" : r.status === "cancelled" ? "bg-gray-500/10 text-gray-400" : "bg-blue-500/10 text-blue-400"}`}>
+                      {r.status === "used" ? "Entrato" : r.status === "cancelled" ? "Cancellata" : "Attiva"}
+                    </span>
+                    {r.status !== "cancelled" && (
+                      <button
+                        onClick={async () => {
+                          if (!confirm("Eliminare definitivamente questa prenotazione? Non si potrà più recuperare.")) return;
+                          const res = await fetch(`/api/reservations/${r.id}`, { method: "DELETE" });
+                          if (res.ok) {
+                            toast.success("Prenotazione eliminata!");
+                            setReservations(prev => prev.filter(x => x.id !== r.id));
+                            setLinkDrilldown(prev => prev ? { ...prev, list: prev.list.filter(x => x.id !== r.id) } : prev);
+                          } else {
+                            const data = await res.json().catch(() => ({}));
+                            toast.error(data.error || "Errore eliminazione");
+                          }
+                        }}
+                        className="p-1 rounded-lg text-gray-500 hover:text-red-400 hover:bg-red-500/10 transition-all active:scale-95"
+                        title="Elimina prenotazione"
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             ))}
