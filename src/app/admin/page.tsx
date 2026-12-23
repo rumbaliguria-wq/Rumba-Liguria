@@ -406,7 +406,7 @@ export default function AdminPage() {
   // Premios y Avisos
   const [showPrizeSection, setShowPrizeSection] = useState(false);
   const [prizeType, setPrizeType] = useState<"regalo" | "aviso">("regalo");
-  const [prizeRecipientMode, setPrizeRecipientMode] = useState<"single" | "category" | "all">("single");
+  const [prizeRecipientMode, setPrizeRecipientMode] = useState<"single" | "category" | "all" | "event">("single");
   const [prizeCategories, setPrizeCategories] = useState<string[]>([]);
   const [prizeEventId, setPrizeEventId] = useState("");
   const [prizeSearch, setPrizeSearch] = useState("");
@@ -1550,6 +1550,17 @@ export default function AdminPage() {
   const resolvePrizeRecipients = (): string[] => {
     if (prizeRecipientMode === "single") return prizeSelectedUser ? [prizeSelectedUser.email] : [];
     if (prizeRecipientMode === "all") return Array.from(new Set(prizeRecipientPool.map(p => p.email.toLowerCase())));
+    if (prizeRecipientMode === "event") {
+      if (!prizeEventId) return [];
+      // Solo gente real: se descartan los códigos VIP/Link/Gruppo, que
+      // comparten la tabla pero no son un email de cliente de verdad.
+      return Array.from(new Set(
+        reservations
+          .filter(r => r.event_id === prizeEventId && (r.status === "active" || r.status === "used"))
+          .map(r => r.user_email?.toLowerCase())
+          .filter((e): e is string => !!e && e !== "__vip__" && e !== "__group__" && !e.startsWith("__link__"))
+      ));
+    }
     // categoria — la gente que solo tiene tessera no tiene categoría, no entra acá.
     return Array.from(new Set(
       prizeRecipientPool
@@ -1561,7 +1572,12 @@ export default function AdminPage() {
   const handleSavePrize = async () => {
     const recipients = resolvePrizeRecipients();
     if (recipients.length === 0) {
-      toast.error(prizeRecipientMode === "single" ? "Seleziona una persona dalla lista Utenti" : prizeRecipientMode === "category" ? "Seleziona almeno una categoria" : "Nessun destinatario trovato");
+      toast.error(
+        prizeRecipientMode === "single" ? "Seleziona una persona dalla lista Utenti" :
+        prizeRecipientMode === "category" ? "Seleziona almeno una categoria" :
+        prizeRecipientMode === "event" ? "Seleziona un evento con prenotazioni" :
+        "Nessun destinatario trovato"
+      );
       return;
     }
     if (prizeType === "regalo" && !prizeEventId) { toast.error("Seleziona un evento"); return; }
@@ -1573,7 +1589,7 @@ export default function AdminPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           type: prizeType,
-          event_id: prizeType === "regalo" ? prizeEventId : null,
+          event_id: prizeEventId || null,
           recipients,
           description: prizeDescription.trim(),
           photo_url: prizePhotoUrl,
@@ -3070,7 +3086,7 @@ export default function AdminPage() {
                 <div className="mb-3">
                   <label className="text-xs text-gray-400 mb-1 block">A chi</label>
                   <div className="flex gap-1.5">
-                    {([["single", "Una persona"], ["category", "Categoria"], ["all", "Tutti"]] as const).map(([key, label]) => (
+                    {([["single", "Una persona"], ["category", "Categoria"], ["all", "Tutti"], ["event", "Chi ha prenotato"]] as const).map(([key, label]) => (
                       <button
                         key={key}
                         onClick={() => setPrizeRecipientMode(key)}
@@ -3082,12 +3098,14 @@ export default function AdminPage() {
                   </div>
                 </div>
 
-                {prizeType === "regalo" && (
+                {(prizeType === "regalo" || prizeRecipientMode === "event") && (
                   <div className="mb-3">
-                    <label className="text-xs text-gray-400 mb-1 block">Evento</label>
+                    <label className="text-xs text-gray-400 mb-1 block">
+                      {prizeRecipientMode === "event" ? "Evento (manda a chi ha prenotato qui)" : "Evento"}
+                    </label>
                     <select
                       value={prizeEventId}
-                      onChange={(e) => { setPrizeEventId(e.target.value); fetchEventPrizes(e.target.value); }}
+                      onChange={(e) => { setPrizeEventId(e.target.value); if (prizeType === "regalo") fetchEventPrizes(e.target.value); }}
                       className="w-full px-3 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white text-sm focus:outline-none focus:border-pink-500/40 [color-scheme:dark]"
                     >
                       <option value="">Seleziona evento</option>
@@ -3095,6 +3113,11 @@ export default function AdminPage() {
                         <option key={ev.id} value={ev.id}>{ev.title}</option>
                       ))}
                     </select>
+                    {prizeRecipientMode === "event" && prizeEventId && (
+                      <p className="text-[10px] text-gray-600 mt-1">
+                        {resolvePrizeRecipients().length} {resolvePrizeRecipients().length === 1 ? "destinatario" : "destinatari"}
+                      </p>
+                    )}
                   </div>
                 )}
 
@@ -3248,7 +3271,7 @@ export default function AdminPage() {
                   </div>
                 )}
 
-                {prizeEventId && eventPrizes.length > 0 && (
+                {prizeType === "regalo" && prizeEventId && eventPrizes.length > 0 && (
                   <div className="mt-4 pt-3 border-t border-white/10 space-y-2">
                     <p className="text-[11px] text-gray-500">Premi per questo evento ({eventPrizes.length})</p>
                     {eventPrizes.map((p) => {
