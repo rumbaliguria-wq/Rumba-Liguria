@@ -4,6 +4,7 @@ import { sendBulkEmail, eventAnnouncementHtml, isValidEmail } from "@/lib/email"
 import { encodeSaleConfig, decodeSaleConfig } from "@/lib/saleConfig";
 import { encodeTicketTypes, decodeTicketTypes, extractTicketTypeTag } from "@/lib/ticketTypes";
 import { getArchiveThresholdDate } from "@/lib/eventExpiry";
+import { decodePhoneField } from "@/lib/userPhone";
 
 export async function GET() {
     const supabase = getServiceClient();
@@ -131,9 +132,12 @@ export async function POST(req: Request) {
       const siteUrl = origin || process.env.NEXT_PUBLIC_SITE_URL || "https://rumbaliguria.com";
 
       const { data: users } = await fetchAllRows((from, to) =>
-        supabase.from("users").select("email").range(from, to)
+        supabase.from("users").select("email, phone").range(from, to)
       );
-      if (users && users.length > 0) {
+      // I turisti sono già andati via dopo la loro unica serata: non ha senso
+      // avvisarli di eventi futuri, e si risparmiano email inutili.
+      const localUsers = (users || []).filter((u) => decodePhoneField(u.phone).userType !== "TURISTA");
+      if (localUsers.length > 0) {
         const html = eventAnnouncementHtml({
           title: data.title,
           details: data.details,
@@ -141,7 +145,7 @@ export async function POST(req: Request) {
           flyer_url: data.flyer_url,
           siteUrl,
         });
-        const emails = Array.from(new Set(users.map((u) => u.email?.trim().toLowerCase()).filter(isValidEmail)));
+        const emails = Array.from(new Set(localUsers.map((u) => u.email?.trim().toLowerCase()).filter(isValidEmail)));
         for (let i = 0; i < emails.length; i += 50) {
           await sendBulkEmail({
             recipients: emails.slice(i, i + 50),

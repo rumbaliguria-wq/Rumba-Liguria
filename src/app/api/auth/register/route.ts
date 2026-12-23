@@ -23,8 +23,8 @@ export async function POST(req: Request) {
     if (!normalized.ok) {
       return NextResponse.json({ error: normalized.error }, { status: 400 });
     }
-    if (!user_type || !["ERASMUS", "UNIVERSITARIO", "ALTRO"].includes(user_type)) {
-      return NextResponse.json({ error: "Seleziona: ERASMUS, UNIVERSITARIO o ALTRO" }, { status: 400 });
+    if (!user_type || !["ERASMUS", "UNIVERSITARIO", "ALTRO", "TURISTA"].includes(user_type)) {
+      return NextResponse.json({ error: "Seleziona: ERASMUS, UNIVERSITARIO, ALTRO o TURISTA" }, { status: 400 });
     }
 
     const supabase = getServiceClient();

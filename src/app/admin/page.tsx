@@ -1549,7 +1549,11 @@ export default function AdminPage() {
 
   const resolvePrizeRecipients = (): string[] => {
     if (prizeRecipientMode === "single") return prizeSelectedUser ? [prizeSelectedUser.email] : [];
-    if (prizeRecipientMode === "all") return Array.from(new Set(prizeRecipientPool.map(p => p.email.toLowerCase())));
+    // "Tutti" no incluye a los turistas: ya se fueron después de su única
+    // noche, avisarles de algo nuevo es gastar mensajes inútilmente.
+    if (prizeRecipientMode === "all") return Array.from(new Set(
+      prizeRecipientPool.filter(p => p.userType !== "TURISTA").map(p => p.email.toLowerCase())
+    ));
     if (prizeRecipientMode === "event") {
       if (!prizeEventId) return [];
       // Solo gente real: se descartan los códigos VIP/Link/Gruppo, que
@@ -3125,13 +3129,13 @@ export default function AdminPage() {
                   <div className="mb-3">
                     <label className="text-xs text-gray-400 mb-1 block">Categorie</label>
                     <div className="flex gap-1.5">
-                      {["ERASMUS", "UNIVERSITARIO", "ALTRO"].map((cat) => (
+                      {["ERASMUS", "UNIVERSITARIO", "ALTRO", "TURISTA"].map((cat) => (
                         <button
                           key={cat}
                           onClick={() => setPrizeCategories(prev => prev.includes(cat) ? prev.filter(c => c !== cat) : [...prev, cat])}
                           className={`flex-1 py-2 rounded-lg text-[11px] font-medium transition-all ${prizeCategories.includes(cat) ? "bg-blue-500/20 text-blue-300 border border-blue-500/40" : "bg-white/5 text-gray-400 border border-white/10"}`}
                         >
-                          {cat === "ERASMUS" ? "Erasmus" : cat === "UNIVERSITARIO" ? "Universitario" : "Altro"}
+                          {cat === "ERASMUS" ? "Erasmus" : cat === "UNIVERSITARIO" ? "Universitario" : cat === "ALTRO" ? "Altro" : "Turista"}
                         </button>
                       ))}
                     </div>
@@ -3144,6 +3148,7 @@ export default function AdminPage() {
                 {prizeRecipientMode === "all" && (
                   <div className="mb-3 p-3 rounded-xl bg-white/5 border border-white/10 text-xs text-gray-400">
                     Verrà inviato a tutti: {resolvePrizeRecipients().length} {resolvePrizeRecipients().length === 1 ? "persona" : "persone"}.
+                    <span className="block text-[10px] text-gray-600 mt-0.5">(i turisti non sono inclusi)</span>
                   </div>
                 )}
 
@@ -5023,11 +5028,12 @@ export default function AdminPage() {
                 </button>
               )}
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3 mb-3">
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 sm:gap-3 mb-3">
               {[
                 { type: "ERASMUS", label: "Erasmus", color: "text-green-400", border: "border-green-500/10" },
                 { type: "UNIVERSITARIO", label: "Universitario", color: "text-blue-400", border: "border-blue-500/10" },
                 { type: "ALTRO", label: "Altro", color: "text-purple-400", border: "border-purple-500/10" },
+                { type: "TURISTA", label: "Turista", color: "text-yellow-400", border: "border-yellow-500/10" },
                 { type: "NONE", label: "Non registrato", color: "text-gray-400", border: "border-white/10" },
               ].map(({ type, label, color, border }) => (
                 <button
@@ -5089,6 +5095,7 @@ export default function AdminPage() {
                           <span className={`inline-block text-[9px] px-1.5 py-0.5 rounded-full font-medium ${
                             user.userType === "ERASMUS" ? "bg-green-500/10 text-green-400 border border-green-500/20" :
                             user.userType === "UNIVERSITARIO" ? "bg-blue-500/10 text-blue-400 border border-blue-500/20" :
+                            user.userType === "TURISTA" ? "bg-yellow-500/10 text-yellow-400 border border-yellow-500/20" :
                             "bg-purple-500/10 text-purple-400 border border-purple-500/20"
                           }`}>{user.userType}</span>
                         )}
@@ -5296,11 +5303,12 @@ export default function AdminPage() {
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-4 mb-3">
+                      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 sm:gap-4 mb-3">
                         {[
                           { type: "ERASMUS", label: "Erasmus", color: "text-green-400", border: "border-green-500/10" },
                           { type: "UNIVERSITARIO", label: "Universitario", color: "text-blue-400", border: "border-blue-500/10" },
                           { type: "ALTRO", label: "Altro", color: "text-purple-400", border: "border-purple-500/10" },
+                          { type: "TURISTA", label: "Turista", color: "text-yellow-400", border: "border-yellow-500/10" },
                           { type: "NONE", label: "Non registrato", color: "text-gray-400", border: "border-white/10" },
                         ].map(({ type, label, color, border }) => (
                           <button
@@ -5374,6 +5382,7 @@ export default function AdminPage() {
                                         <span className={`text-[9px] px-1.5 py-0.5 rounded-full font-medium ${
                                           ru.userType === "ERASMUS" ? "bg-green-500/10 text-green-400 border border-green-500/20" :
                                           ru.userType === "UNIVERSITARIO" ? "bg-blue-500/10 text-blue-400 border border-blue-500/20" :
+                                          ru.userType === "TURISTA" ? "bg-yellow-500/10 text-yellow-400 border border-yellow-500/20" :
                                           "bg-purple-500/10 text-purple-400 border border-purple-500/20"
                                         }`}>{ru.userType}</span>
                                       )}
@@ -6166,6 +6175,7 @@ export default function AdminPage() {
                       <span className={`inline-block px-2.5 py-1 rounded-full text-xs font-semibold ${
                         scanResult.userType === "ERASMUS" ? "bg-green-500/15 text-green-400 border border-green-500/30" :
                         scanResult.userType === "UNIVERSITARIO" ? "bg-blue-500/15 text-blue-400 border border-blue-500/30" :
+                        scanResult.userType === "TURISTA" ? "bg-yellow-500/15 text-yellow-400 border border-yellow-500/30" :
                         "bg-purple-500/15 text-purple-400 border border-purple-500/30"
                       }`}>{scanResult.userType}</span>
                     </div>
@@ -6249,6 +6259,7 @@ export default function AdminPage() {
                         <span className={`inline-block px-2 py-0.5 rounded-full text-xs font-semibold mb-1 ${
                           scanResult.userType === "ERASMUS" ? "bg-green-500/15 text-green-400" :
                           scanResult.userType === "UNIVERSITARIO" ? "bg-blue-500/15 text-blue-400" :
+                          scanResult.userType === "TURISTA" ? "bg-yellow-500/15 text-yellow-400" :
                           "bg-purple-500/15 text-purple-400"
                         }`}>{scanResult.userType}</span>
                       )}
@@ -6384,6 +6395,7 @@ export default function AdminPage() {
         ERASMUS: { label: "Erasmus", color: "text-green-400", bar: "bg-green-500" },
         UNIVERSITARIO: { label: "Universitario", color: "text-blue-400", bar: "bg-blue-500" },
         ALTRO: { label: "Altro", color: "text-purple-400", bar: "bg-purple-500" },
+        TURISTA: { label: "Turista", color: "text-yellow-400", bar: "bg-yellow-500" },
         NONE: { label: "Non registrato", color: "text-gray-400", bar: "bg-gray-500" },
       };
       const typeBreakdown = (() => {
@@ -6556,6 +6568,7 @@ export default function AdminPage() {
                       { key: "ERASMUS", label: "Erasmus" },
                       { key: "UNIVERSITARIO", label: "Universitario" },
                       { key: "ALTRO", label: "Altro" },
+                      { key: "TURISTA", label: "Turista" },
                       { key: "NONE", label: "Non registrato" },
                     ].map(({ key, label }) => (
                       <button

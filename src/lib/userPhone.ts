@@ -3,7 +3,7 @@
  * we store { n: fullName, p: phone, t: userType } as JSON in the phone field.
  * Existing users with plain phone strings or null are handled gracefully.
  *
- * userType: "ERASMUS" | "UNIVERSITARIO" | "ALTRO"
+ * userType: "ERASMUS" | "UNIVERSITARIO" | "ALTRO" | "TURISTA"
  */
 
 export function encodePhoneField(name: string, phone: string, userType?: string): string {
