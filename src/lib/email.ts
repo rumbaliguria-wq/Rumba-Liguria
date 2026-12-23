@@ -413,3 +413,27 @@ export function prizeNotificationHtml(opts: { eventTitle: string; description: s
 </body>
 </html>`;
 }
+
+export function importantNoticeHtml(opts: { message: string; photoUrl?: string | null }) {
+  return `
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#000;font-family:sans-serif;color:#fff;">
+  <div style="max-width:480px;margin:0 auto;padding:24px 16px;">
+    <div style="text-align:center;margin-bottom:24px;">
+      <img src="https://slelguoygbfzlpylpxfs.supabase.co/storage/v1/render/image/public/project-uploads/659b52a5-69ae-4783-b222-bf54f8c81855/logo-1771260580239.png?width=200&height=200&resize=contain"
+        width="64" height="64" style="border-radius:50%;border:2px solid #3b82f6;" alt="Rumba Liguria" />
+      <p style="color:#60a5fa;font-size:12px;font-weight:bold;letter-spacing:2px;margin:12px 0 4px;">RUMBA LIGURIA</p>
+      <h1 style="font-size:24px;margin:0 0 4px;">📢 Avviso importante</h1>
+    </div>
+    <div style="background:#0a0a12;border:1px solid #1e3a5f;border-radius:16px;overflow:hidden;">
+      ${opts.photoUrl ? `<img src="${opts.photoUrl}" alt="" style="width:100%;display:block;" />` : ""}
+      <div style="padding:24px;text-align:center;">
+        <p style="color:#e5e7eb;font-size:15px;line-height:1.6;white-space:pre-line;margin:0;">${opts.message}</p>
+      </div>
+    </div>
+  </div>
+</body>
+</html>`;
+}

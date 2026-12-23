@@ -403,8 +403,11 @@ export default function AdminPage() {
   const [customPaymentLink, setCustomPaymentLink] = useState<string | null>(null);
   const [cashSaleDownloadingAll, setCashSaleDownloadingAll] = useState(false);
   const [showLinksSection, setShowLinksSection] = useState(false);
-  // Premios por evento
+  // Premios y Avisos
   const [showPrizeSection, setShowPrizeSection] = useState(false);
+  const [prizeType, setPrizeType] = useState<"regalo" | "aviso">("regalo");
+  const [prizeRecipientMode, setPrizeRecipientMode] = useState<"single" | "category" | "all">("single");
+  const [prizeCategories, setPrizeCategories] = useState<string[]>([]);
   const [prizeEventId, setPrizeEventId] = useState("");
   const [prizeSearch, setPrizeSearch] = useState("");
   const [prizeSelectedUser, setPrizeSelectedUser] = useState<{ name: string | null; email: string } | null>(null);
@@ -414,6 +417,7 @@ export default function AdminPage() {
   const [prizeUploading, setPrizeUploading] = useState(false);
   const [prizeSaving, setPrizeSaving] = useState(false);
   const [prizeWhatsapp, setPrizeWhatsapp] = useState<{ url: string; name: string } | null>(null);
+  const [prizeSentSummary, setPrizeSentSummary] = useState<number | null>(null);
   const [eventPrizes, setEventPrizes] = useState<{ id: string; email: string; description: string; photo_url: string | null; expires_at: string | null; claimed_at: string | null }[]>([]);
   const [scanPrize, setScanPrize] = useState<{ id: string; description: string; photo_url: string | null } | null>(null);
   const [showScanPrize, setShowScanPrize] = useState(false);
@@ -1532,39 +1536,70 @@ export default function AdminPage() {
     finally { setPrizeUploading(false); }
   };
 
+  // El pool de "a quién se le puede mandar algo" combina Utenti (cuenta o
+  // prenotazione) con las tessere que no tienen ninguna de las dos — igual
+  // que ya hace el buscador de "una persona".
+  const prizeRecipientPool = (() => {
+    const userEmails = new Set(users.map(u => u.email.toLowerCase()));
+    const cardOnly = Array.from(cardsByEmail.values())
+      .filter(c => c.email && !userEmails.has(c.email.toLowerCase()))
+      .map(c => ({ email: c.email as string, userType: null as string | null }));
+    return [...users.map(u => ({ email: u.email, userType: u.userType ?? null })), ...cardOnly];
+  })();
+
+  const resolvePrizeRecipients = (): string[] => {
+    if (prizeRecipientMode === "single") return prizeSelectedUser ? [prizeSelectedUser.email] : [];
+    if (prizeRecipientMode === "all") return Array.from(new Set(prizeRecipientPool.map(p => p.email.toLowerCase())));
+    // categoria — la gente que solo tiene tessera no tiene categoría, no entra acá.
+    return Array.from(new Set(
+      prizeRecipientPool
+        .filter(p => p.userType && prizeCategories.includes(p.userType))
+        .map(p => p.email.toLowerCase())
+    ));
+  };
+
   const handleSavePrize = async () => {
-    if (!prizeEventId) { toast.error("Seleziona un evento"); return; }
-    if (!prizeSelectedUser) { toast.error("Seleziona una persona dalla lista Utenti"); return; }
-    if (!prizeDescription.trim()) { toast.error("Scrivi cosa ha vinto"); return; }
+    const recipients = resolvePrizeRecipients();
+    if (recipients.length === 0) {
+      toast.error(prizeRecipientMode === "single" ? "Seleziona una persona dalla lista Utenti" : prizeRecipientMode === "category" ? "Seleziona almeno una categoria" : "Nessun destinatario trovato");
+      return;
+    }
+    if (prizeType === "regalo" && !prizeEventId) { toast.error("Seleziona un evento"); return; }
+    if (!prizeDescription.trim()) { toast.error(prizeType === "regalo" ? "Scrivi cosa ha vinto" : "Scrivi il messaggio"); return; }
     setPrizeSaving(true);
     try {
       const res = await fetch("/api/admin/prizes", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          event_id: prizeEventId,
-          email: prizeSelectedUser.email,
+          type: prizeType,
+          event_id: prizeType === "regalo" ? prizeEventId : null,
+          recipients,
           description: prizeDescription.trim(),
           photo_url: prizePhotoUrl,
-          expires_at: prizeExpiresAt ? new Date(prizeExpiresAt).toISOString() : undefined,
+          expires_at: prizeType === "regalo" && prizeExpiresAt ? new Date(prizeExpiresAt).toISOString() : undefined,
         }),
       });
       const d = await res.json();
       if (res.ok) {
-        toast.success("Premio salvato! Email inviata.");
+        toast.success(`${prizeType === "regalo" ? "Premio" : "Avviso"} inviato a ${d.sent} ${d.sent === 1 ? "persona" : "persone"}!`);
+        setPrizeSentSummary(d.sent);
         const expiresLabel = d.expires_at ? new Date(d.expires_at).toLocaleString("it-IT", { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Rome" }) : null;
-        if (d.phone) {
-          const text = `Ciao${prizeSelectedUser.name ? ` ${prizeSelectedUser.name}` : ""}! 🎁 Hai vinto: "${prizeDescription.trim()}" per ${d.event_title}.${expiresLabel ? ` Valido fino al ${expiresLabel}.` : ""} Vieni a ritirarlo!`;
-          setPrizeWhatsapp({ url: `https://wa.me/${d.phone.replace(/[^0-9+]/g, "")}?text=${encodeURIComponent(text)}`, name: prizeSelectedUser.name || prizeSelectedUser.email });
+        if (d.phone && recipients.length === 1) {
+          const text = prizeType === "regalo"
+            ? `Ciao${prizeSelectedUser?.name ? ` ${prizeSelectedUser.name}` : ""}! 🎁 Hai vinto: "${prizeDescription.trim()}" per ${d.event_title}.${expiresLabel ? ` Valido fino al ${expiresLabel}.` : ""} Vieni a ritirarlo!`
+            : `Ciao${prizeSelectedUser?.name ? ` ${prizeSelectedUser.name}` : ""}! 📢 ${prizeDescription.trim()}`;
+          setPrizeWhatsapp({ url: `https://wa.me/${d.phone.replace(/[^0-9+]/g, "")}?text=${encodeURIComponent(text)}`, name: prizeSelectedUser?.name || recipients[0] });
         } else {
           setPrizeWhatsapp(null);
         }
         setPrizeSelectedUser(null);
         setPrizeSearch("");
+        setPrizeCategories([]);
         setPrizeDescription("");
         setPrizePhotoUrl(null);
         setPrizeExpiresAt("");
-        fetchEventPrizes(prizeEventId);
+        if (prizeEventId) fetchEventPrizes(prizeEventId);
       } else toast.error(d.error || "Errore");
     } catch { toast.error("Errore di connessione"); }
     finally { setPrizeSaving(false); }
@@ -3006,31 +3041,90 @@ export default function AdminPage() {
               className="w-full flex items-center justify-between px-4 py-3 rounded-xl bg-white/5 border border-white/10 text-white font-medium hover:bg-white/10 transition-all mb-4"
             >
               <span className="flex items-center gap-2 text-sm">
-                🎁 Premios
+                🎁 Premios e Avvisi
               </span>
               <span className={`text-xs text-gray-400 transition-transform ${showPrizeSection ? "rotate-180" : ""}`}>▼</span>
             </button>
             {showPrizeSection && (
               <div className="p-4 rounded-xl bg-white/5 border border-pink-500/20 mb-4">
                 <p className="text-[11px] text-gray-500 mb-3">
-                  Elegí a alguien de tu lista de Utenti (ya registrado o con tessera) y asignale un premio para un
-                  evento — no hace falta que haya reservado para esa fiesta todavía. Se le avisa por email
-                  automático y te doy un link de WhatsApp para mandarle vos también. Cuando lo escaneás (QR o
-                  tessera) en ese evento, te va a aparecer el premio.
+                  Elegí si es un regalo (se entrega al escanear QR o tessera en un evento) o un aviso importante
+                  (se manda directo por correo, sin depender de ninguna fiesta) — y a quién se lo mandás: una
+                  persona, una categoría entera, o todos.
                 </p>
-                <div className="mb-3">
-                  <label className="text-xs text-gray-400 mb-1 block">Evento</label>
-                  <select
-                    value={prizeEventId}
-                    onChange={(e) => { setPrizeEventId(e.target.value); fetchEventPrizes(e.target.value); }}
-                    className="w-full px-3 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white text-sm focus:outline-none focus:border-pink-500/40 [color-scheme:dark]"
+                <div className="mb-3 flex gap-2">
+                  <button
+                    onClick={() => setPrizeType("regalo")}
+                    className={`flex-1 py-2 rounded-xl text-xs font-semibold transition-all ${prizeType === "regalo" ? "bg-pink-600 text-white" : "bg-white/5 text-gray-400 border border-white/10"}`}
                   >
-                    <option value="">Seleziona evento</option>
-                    {events.filter(e => !e.archived).map(ev => (
-                      <option key={ev.id} value={ev.id}>{ev.title}</option>
-                    ))}
-                  </select>
+                    🎁 Regalo
+                  </button>
+                  <button
+                    onClick={() => setPrizeType("aviso")}
+                    className={`flex-1 py-2 rounded-xl text-xs font-semibold transition-all ${prizeType === "aviso" ? "bg-blue-600 text-white" : "bg-white/5 text-gray-400 border border-white/10"}`}
+                  >
+                    📢 Aviso Importante
+                  </button>
                 </div>
+
+                <div className="mb-3">
+                  <label className="text-xs text-gray-400 mb-1 block">A chi</label>
+                  <div className="flex gap-1.5">
+                    {([["single", "Una persona"], ["category", "Categoria"], ["all", "Tutti"]] as const).map(([key, label]) => (
+                      <button
+                        key={key}
+                        onClick={() => setPrizeRecipientMode(key)}
+                        className={`flex-1 py-2 rounded-lg text-[11px] font-medium transition-all ${prizeRecipientMode === key ? "bg-pink-500/20 text-pink-300 border border-pink-500/40" : "bg-white/5 text-gray-400 border border-white/10"}`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {prizeType === "regalo" && (
+                  <div className="mb-3">
+                    <label className="text-xs text-gray-400 mb-1 block">Evento</label>
+                    <select
+                      value={prizeEventId}
+                      onChange={(e) => { setPrizeEventId(e.target.value); fetchEventPrizes(e.target.value); }}
+                      className="w-full px-3 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white text-sm focus:outline-none focus:border-pink-500/40 [color-scheme:dark]"
+                    >
+                      <option value="">Seleziona evento</option>
+                      {events.filter(e => !e.archived).map(ev => (
+                        <option key={ev.id} value={ev.id}>{ev.title}</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                {prizeRecipientMode === "category" && (
+                  <div className="mb-3">
+                    <label className="text-xs text-gray-400 mb-1 block">Categorie</label>
+                    <div className="flex gap-1.5">
+                      {["ERASMUS", "UNIVERSITARIO", "ALTRO"].map((cat) => (
+                        <button
+                          key={cat}
+                          onClick={() => setPrizeCategories(prev => prev.includes(cat) ? prev.filter(c => c !== cat) : [...prev, cat])}
+                          className={`flex-1 py-2 rounded-lg text-[11px] font-medium transition-all ${prizeCategories.includes(cat) ? "bg-blue-500/20 text-blue-300 border border-blue-500/40" : "bg-white/5 text-gray-400 border border-white/10"}`}
+                        >
+                          {cat === "ERASMUS" ? "Erasmus" : cat === "UNIVERSITARIO" ? "Universitario" : "Altro"}
+                        </button>
+                      ))}
+                    </div>
+                    <p className="text-[10px] text-gray-600 mt-1">
+                      {resolvePrizeRecipients().length} {resolvePrizeRecipients().length === 1 ? "destinatario" : "destinatari"}
+                    </p>
+                  </div>
+                )}
+
+                {prizeRecipientMode === "all" && (
+                  <div className="mb-3 p-3 rounded-xl bg-white/5 border border-white/10 text-xs text-gray-400">
+                    Verrà inviato a tutti: {resolvePrizeRecipients().length} {resolvePrizeRecipients().length === 1 ? "persona" : "persone"}.
+                  </div>
+                )}
+
+                {prizeRecipientMode === "single" && (
                 <div className="mb-3 relative">
                   <label className="text-xs text-gray-400 mb-1 block">Persona</label>
                   {prizeSelectedUser ? (
@@ -3093,13 +3187,14 @@ export default function AdminPage() {
                     </>
                   )}
                 </div>
+                )}
                 <div className="mb-3">
-                  <label className="text-xs text-gray-400 mb-1 block">Cosa ha vinto</label>
+                  <label className="text-xs text-gray-400 mb-1 block">{prizeType === "regalo" ? "Cosa ha vinto" : "Messaggio"}</label>
                   <textarea
                     value={prizeDescription}
                     onChange={(e) => setPrizeDescription(e.target.value)}
-                    placeholder="es. Hai vinto uno shot gratis!"
-                    rows={2}
+                    placeholder={prizeType === "regalo" ? "es. Hai vinto uno shot gratis!" : "es. La festa di stasera cambia location..."}
+                    rows={prizeType === "regalo" ? 2 : 4}
                     className="w-full px-3 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white text-sm placeholder:text-gray-600 focus:outline-none focus:border-pink-500/40 resize-none"
                   />
                 </div>
@@ -3115,6 +3210,7 @@ export default function AdminPage() {
                     </label>
                   </div>
                 </div>
+                {prizeType === "regalo" && (
                 <div className="mb-3">
                   <label className="text-xs text-gray-400 mb-1 block">Scadenza (vuoto = 24 ore da adesso)</label>
                   <input
@@ -3125,17 +3221,18 @@ export default function AdminPage() {
                   />
                   <p className="text-[10px] text-gray-600 mt-1">Dopo questa data/ora il premio non esce più scansionando.</p>
                 </div>
+                )}
                 <button
                   onClick={handleSavePrize}
                   disabled={prizeSaving}
                   className="w-full py-2.5 rounded-xl bg-pink-600 text-white font-semibold text-sm hover:bg-pink-500 transition-all disabled:opacity-50 active:scale-95"
                 >
-                  {prizeSaving ? "Salvataggio..." : "Salva e avvisa"}
+                  {prizeSaving ? "Salvataggio..." : prizeType === "regalo" ? "Salva e avvisa" : "Invia avviso"}
                 </button>
 
-                {prizeWhatsapp && (
+                {prizeWhatsapp ? (
                   <div className="mt-3 p-3 rounded-xl bg-green-500/10 border border-green-500/25 space-y-2">
-                    <p className="text-xs text-green-300">✅ Salvato — email inviata a {prizeWhatsapp.name}.</p>
+                    <p className="text-xs text-green-300">✅ Inviato — email mandata a {prizeWhatsapp.name}.</p>
                     <a
                       href={prizeWhatsapp.url}
                       target="_blank"
@@ -3144,6 +3241,10 @@ export default function AdminPage() {
                     >
                       <MessageCircle size={14} /> Avvisa anche su WhatsApp
                     </a>
+                  </div>
+                ) : prizeSentSummary !== null && (
+                  <div className="mt-3 p-3 rounded-xl bg-green-500/10 border border-green-500/25">
+                    <p className="text-xs text-green-300">✅ Inviato a {prizeSentSummary} {prizeSentSummary === 1 ? "persona" : "persone"}.</p>
                   </div>
                 )}
 
