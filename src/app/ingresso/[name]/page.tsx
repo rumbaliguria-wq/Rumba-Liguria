@@ -5,10 +5,12 @@ import { use, useCallback, useEffect, useRef, useState, type FormEvent } from "r
 import { Camera, CheckCircle2, Clock, LockKeyhole, RotateCcw, Ticket, Users, XCircle } from "lucide-react";
 
 interface ScanResult {
+  type: "ticket" | "card";
   valid: boolean;
   already_used: boolean;
   name: string;
-  guest_count: number;
+  guest_count?: number;
+  activated?: boolean | null;
 }
 
 export default function IngressoPage({ params }: { params: Promise<{ name: string }> }) {
@@ -100,7 +102,7 @@ export default function IngressoPage({ params }: { params: Promise<{ name: strin
         setScanError(data.error || "Ticket non trovato");
         return;
       }
-      setScanResult({ valid: data.valid, already_used: data.already_used, name: data.name, guest_count: data.guest_count });
+      setScanResult({ type: data.type || "ticket", valid: data.valid, already_used: data.already_used, name: data.name, guest_count: data.guest_count, activated: data.activated });
       if (typeof data.checked_in_count === "number") setCheckedInCount(data.checked_in_count);
     } catch {
       setScanError("Errore di connessione");
@@ -203,7 +205,7 @@ export default function IngressoPage({ params }: { params: Promise<{ name: strin
           </div>
         ) : !loggedIn ? (
           <form onSubmit={handleLogin} className="space-y-4">
-            <p className="text-sm text-gray-400 leading-relaxed">Inserisci il PIN che ti ha dato Rumba Liguria per scansionare i ticket.</p>
+            <p className="text-sm text-gray-400 leading-relaxed">Inserisci il PIN che ti ha dato Rumba Liguria per scansionare i ticket e le tessere.</p>
             <div>
               <label className="mb-1.5 flex items-center gap-1.5 text-sm text-gray-300"><LockKeyhole size={14} />PIN</label>
               <input
@@ -229,7 +231,7 @@ export default function IngressoPage({ params }: { params: Promise<{ name: strin
               onClick={() => setShowScanner(true)}
               className="w-full flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-blue-400 py-4 font-semibold active:scale-[0.98] transition-all"
             >
-              <Camera size={18} /> Scansiona ticket
+              <Camera size={18} /> Scansiona ticket o tessera
             </button>
           </div>
         ) : (
@@ -251,12 +253,21 @@ export default function IngressoPage({ params }: { params: Promise<{ name: strin
                 <div className={`absolute inset-0 flex flex-col items-center justify-center gap-2 p-4 text-center ${scanResult.valid ? "bg-green-950/90" : "bg-yellow-950/90"}`}>
                   {scanResult.valid ? <CheckCircle2 size={44} className="text-green-400" /> : <XCircle size={44} className="text-yellow-400" />}
                   <h2 className="text-lg font-bold">{scanResult.name}</h2>
-                  <span className="flex items-center gap-1.5 text-xs px-2 py-0.5 rounded-full bg-white/10 text-gray-300">
-                    <Users size={12} /> {scanResult.guest_count} {scanResult.guest_count === 1 ? "persona" : "persone"}
-                  </span>
+                  {scanResult.type === "card" ? (
+                    <span className="flex items-center gap-1.5 text-xs px-2 py-0.5 rounded-full bg-white/10 text-gray-300">
+                      🪪 Tessera
+                    </span>
+                  ) : (
+                    <span className="flex items-center gap-1.5 text-xs px-2 py-0.5 rounded-full bg-white/10 text-gray-300">
+                      <Users size={12} /> {scanResult.guest_count} {scanResult.guest_count === 1 ? "persona" : "persone"}
+                    </span>
+                  )}
                   <p className={`text-sm font-semibold ${scanResult.valid ? "text-green-400" : "text-yellow-400"}`}>
                     {scanResult.valid ? "✅ Ingresso registrato!" : "⚠️ Già utilizzato"}
                   </p>
+                  {scanResult.type === "card" && scanResult.activated === false && (
+                    <p className="text-xs text-yellow-400 font-medium">⚠️ Tessera non attivata per questo evento</p>
+                  )}
                 </div>
               )}
               {scanError && (

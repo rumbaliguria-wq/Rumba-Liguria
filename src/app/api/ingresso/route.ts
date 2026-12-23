@@ -96,6 +96,57 @@ export async function POST(req: NextRequest) {
     });
   }
 
+  // Tessera (codice "RLC-..."): mismo comportamiento que el escáner completo
+  // del panel, pero sin requerir sesión de admin — scoped al evento de este
+  // accesso de puerta.
+  if (cleanCode.startsWith("RLC-")) {
+    const { data: card } = await supabase
+      .from("client_cards")
+      .select("id, full_name, active")
+      .eq("code", cleanCode)
+      .maybeSingle();
+    if (!card) return NextResponse.json({ error: "Tessera non trovata" }, { status: 404 });
+    if (!card.active) return NextResponse.json({ error: "Tessera disattivata" }, { status: 400 });
+
+    const { data: existingScan } = await supabase
+      .from("card_scans")
+      .select("id")
+      .eq("card_id", card.id)
+      .eq("event_id", event.id)
+      .maybeSingle();
+    const isDuplicate = !!existingScan;
+
+    if (!isDuplicate) {
+      const { error: insertError } = await supabase.from("card_scans").insert({ card_id: card.id, event_id: event.id });
+      if (insertError) return NextResponse.json({ error: insertError.message }, { status: 500 });
+    }
+
+    // Socio: ¿esta tessera tiene una reserva hecha para esta fiesta? Si sí se
+    // marca "used" (asistió), igual que si hubiera escaneado un ticket normal.
+    const { data: activationRes } = await supabase
+      .from("reservations")
+      .select("id, status")
+      .eq("card_id", card.id)
+      .eq("event_id", event.id)
+      .in("status", ["active", "used"])
+      .limit(1)
+      .maybeSingle();
+    const activated = !!activationRes;
+    const justActivated = !!activationRes && activationRes.status === "active" && !isDuplicate;
+    if (justActivated) {
+      await supabase.from("reservations").update({ status: "used" }).eq("id", activationRes!.id);
+    }
+
+    return NextResponse.json({
+      type: "card",
+      valid: !isDuplicate,
+      already_used: isDuplicate,
+      name: card.full_name,
+      activated,
+      checked_in_count: (checkedInCount ?? 0) + (justActivated ? 1 : 0),
+    });
+  }
+
   const { data: reservation } = await supabase
     .from("reservations")
     .select("id, status, event_id, user_name, guest_count")
