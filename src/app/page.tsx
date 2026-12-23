@@ -2567,13 +2567,13 @@ export default function Home() {
                   {/* User type selector */}
                   <div>
                     <label className="text-sm text-gray-400 mb-2 block">{t(lang, "auth.youAre")} <span className="text-red-400">*</span></label>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    <div className="grid grid-cols-2 gap-2">
                       {["ERASMUS", "UNIVERSITARIO", "ALTRO", "TURISTA"].map((tipo) => (
                         <button
                           key={tipo}
                           type="button"
                           onClick={() => setAuthUserType(tipo)}
-                          className={`px-3 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-200 border ${
+                          className={`px-2 py-2.5 rounded-xl text-[11px] sm:text-xs font-semibold transition-all duration-200 border ${
                             authUserType === tipo
                               ? "text-white border-blue-500/60"
                               : "text-gray-400 border-white/10 hover:border-white/20 bg-white/5"
